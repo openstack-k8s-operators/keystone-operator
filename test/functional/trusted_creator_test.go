@@ -117,6 +117,14 @@ func TestAuthorizeTrustedCreator(t *testing.T) {
 			groups:   []string{"system:authenticated"},
 		},
 		{
+			// The OpenShift OAuth cluster admin holds cluster-admin through a
+			// direct ClusterRoleBinding on the user, so it belongs to no cluster
+			// admin group at all.
+			name:     "OpenShift OAuth cluster admin kubeadmin is allowed",
+			username: "kubeadmin",
+			groups:   []string{"system:authenticated:oauth", "system:authenticated"},
+		},
+		{
 			name:     "member of system:cluster-admins is allowed",
 			username: "anyone",
 			groups:   []string{"system:authenticated", "system:cluster-admins"},
@@ -125,6 +133,11 @@ func TestAuthorizeTrustedCreator(t *testing.T) {
 			name:     "member of cluster-admins is allowed",
 			username: "anyone",
 			groups:   []string{"cluster-admins"},
+		},
+		{
+			name:     "member of system:masters is allowed",
+			username: "anyone",
+			groups:   []string{"system:authenticated", "system:masters"},
 		},
 		{
 			name:     "service account in the default operator namespace is allowed",
@@ -205,6 +218,14 @@ func TestAuthorizeTrustedCreatorRejectionMessage(t *testing.T) {
 		webhookv1beta1.TrustedOperatorNamespacesEnv,
 		webhookv1beta1.DefaultTrustedOperatorNamespace,
 		"KeystoneService",
+		// The enumeration of the admitted cluster admin identities has to stay
+		// accurate, it is the only hint a rejected admin gets.
+		"kube:admin",
+		"system:admin",
+		"kubeadmin",
+		"system:cluster-admins",
+		"cluster-admins",
+		"system:masters",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("rejection message %q does not mention %q", err.Error(), want)
@@ -285,6 +306,16 @@ func TestCustomValidatorTrustGate(t *testing.T) {
 			if _, err := tt.validator.ValidateCreate(
 				requestContext("kube:admin", nil), tt.obj); err != nil {
 				t.Fatalf("ValidateCreate() rejected kube:admin: %v", err)
+			}
+		})
+
+		t.Run(tt.name+" accepted the OpenShift OAuth cluster admin on create", func(t *testing.T) {
+			setTrustedNamespaces(t, "")
+			if _, err := tt.validator.ValidateCreate(
+				requestContext("kubeadmin",
+					[]string{"system:authenticated:oauth", "system:authenticated"}),
+				tt.obj); err != nil {
+				t.Fatalf("ValidateCreate() rejected kubeadmin: %v", err)
 			}
 		})
 

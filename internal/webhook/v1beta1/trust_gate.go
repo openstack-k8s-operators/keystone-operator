@@ -57,12 +57,25 @@ var (
 		"not a trusted creator of operator-internal Keystone resources")
 
 	// clusterAdminUsers are the usernames that are always allowed to author the
-	// operator-internal Keystone CRs regardless of their group membership.
-	clusterAdminUsers = []string{"kube:admin", "system:admin"}
+	// operator-internal Keystone CRs regardless of their group membership. They
+	// are the cluster admin identities of the platforms this operator runs on:
+	//   - "kube:admin" is the legacy form of the OpenShift cluster admin,
+	//   - "system:admin" is the cluster admin identity of a kubeadm/kind style
+	//     cluster,
+	//   - "kubeadmin" is the OpenShift OAuth cluster admin. It holds
+	//     cluster-admin through a direct ClusterRoleBinding on the user, so it is
+	//     the only cluster admin identity that is in no cluster admin group.
+	clusterAdminUsers = []string{"kube:admin", "system:admin", "kubeadmin"}
 
 	// clusterAdminGroups are the groups whose members are always allowed to
-	// author the operator-internal Keystone CRs.
-	clusterAdminGroups = []string{"system:cluster-admins", "cluster-admins"}
+	// author the operator-internal Keystone CRs:
+	//   - "system:cluster-admins" and "cluster-admins" are the OpenShift cluster
+	//     admin groups,
+	//   - "system:masters" is the implicit cluster root group of a
+	//     kubeadm/kind style cluster (kind and envtest authenticate as a member
+	//     of it, and it bypasses RBAC unconditionally, so admitting it costs
+	//     nothing).
+	clusterAdminGroups = []string{"system:cluster-admins", "cluster-admins", "system:masters"}
 
 	// serviceAccountUsernameRE matches a ServiceAccount username and captures
 	// the namespace it lives in.

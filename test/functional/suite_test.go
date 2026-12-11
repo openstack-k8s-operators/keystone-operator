@@ -139,10 +139,10 @@ var _ = BeforeSuite(func() {
 	Expect(cfg).NotTo(BeNil())
 
 	// KeystoneService and KeystoneEndpoint are operator-internal CRs and their
-	// validating webhooks only accept trusted creators. envtest's default client
-	// user ("admin") is not one of the accepted cluster admin usernames, so
-	// author the suite's requests as "system:admin", which is. It keeps the
-	// system:masters group, so it retains the same (unrestricted) access.
+	// validating webhooks only accept trusted creators. Author the suite's
+	// requests as "system:admin", one of the accepted cluster admin usernames, so
+	// the username side of the trust set is exercised end to end rather than
+	// relying on envtest's implicit "admin"/system:masters identity.
 	trustedAdmin, err := testEnv.AddUser(
 		envtest.User{Name: "system:admin", Groups: []string{"system:masters"}}, cfg)
 	Expect(err).NotTo(HaveOccurred())
