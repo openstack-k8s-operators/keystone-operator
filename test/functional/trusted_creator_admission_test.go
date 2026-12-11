@@ -17,12 +17,17 @@ limitations under the License.
 package functional_test
 
 import (
+	"errors"
+	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2" //revive:disable:dot-imports
 	. "github.com/onsi/gomega"    //revive:disable:dot-imports
 
 	rbacv1 "k8s.io/api/rbac/v1"
+	k8s_errors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -32,6 +37,11 @@ import (
 	keystonev1 "github.com/openstack-k8s-operators/keystone-operator/api/v1beta1"
 	webhookv1beta1 "github.com/openstack-k8s-operators/keystone-operator/internal/webhook/v1beta1"
 )
+
+// errUnexpectedAdmissionAcceptance marks a request the trust gate should have
+// denied. It is a static error so the polling predicate below can wrap others.
+var errUnexpectedAdmissionAcceptance = errors.New(
+	"the request was accepted, want a webhook denial")
 
 // This exercises the KeystoneService/KeystoneEndpoint validating webhooks
 // against a real API server, where the admission request carries the identity of
@@ -43,6 +53,16 @@ var _ = Describe("KeystoneService/KeystoneEndpoint trusted creator admission", f
 		tenantUser             = "tenant-user"
 		untrustedNamespace     = "untrusted-namespace"
 		operatorServiceAccount = "keystone-operator"
+
+		// untrustedCreatorMarker is the invariant part of every webhook denial,
+		// used to tell a webhook refusal apart from an RBAC refusal.
+		untrustedCreatorMarker = "not a trusted creator"
+
+		// rbacPropagationTimeout bounds the wait for the API server's authorizer
+		// to pick up the RoleBinding created above. Its RBAC informer lags the
+		// write, and until it catches up every impersonated request is answered
+		// with Forbidden before admission is even consulted.
+		rbacPropagationTimeout = 30 * time.Second
 	)
 
 	var (
@@ -84,6 +104,45 @@ var _ = Describe("KeystoneService/KeystoneEndpoint trusted creator admission", f
 				},
 			},
 		}
+	}
+
+	// isRBACForbidden reports whether err is the authorizer refusing the request,
+	// as opposed to the validating webhook refusing it.
+	isRBACForbidden := func(err error) bool {
+		return k8s_errors.IsForbidden(err) &&
+			!strings.Contains(err.Error(), untrustedCreatorMarker)
+	}
+
+	// expectWebhookDenial retries attempt until the request is answered by the
+	// webhook instead of by the authorizer, and only then asserts that the answer
+	// is our denial. The negative controls have to stay strict: an acceptance is
+	// a failure, and an RBAC Forbidden only means "not propagated yet", never a
+	// pass.
+	expectWebhookDenial := func(attempt func() error, wantSubstrings ...string) {
+		var lastErr error
+		Eventually(func() error {
+			lastErr = attempt()
+			if lastErr == nil {
+				return errUnexpectedAdmissionAcceptance
+			}
+			if isRBACForbidden(lastErr) {
+				return fmt.Errorf("RBAC has not propagated yet: %w", lastErr)
+			}
+			return nil
+		}, rbacPropagationTimeout, interval).Should(Succeed(),
+			"the impersonated request was never refused by the validating webhook")
+
+		Expect(lastErr).To(HaveOccurred())
+		Expect(lastErr.Error()).To(ContainSubstring(untrustedCreatorMarker))
+		for _, want := range wantSubstrings {
+			Expect(lastErr.Error()).To(ContainSubstring(want))
+		}
+	}
+
+	// expectAllowed retries a request that has to succeed once the freshly
+	// created RoleBinding has propagated to the authorizer.
+	expectAllowed := func(attempt func() error) {
+		Eventually(attempt, rbacPropagationTimeout, interval).Should(Succeed())
 	}
 
 	BeforeEach(func() {
@@ -135,18 +194,17 @@ var _ = Describe("KeystoneService/KeystoneEndpoint trusted creator admission", f
 	})
 
 	It("denies a tenant user creating a KeystoneService", func() {
-		err := as(tenantUser).Create(ctx, newService(serviceName))
-		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("not a trusted creator"))
-		Expect(err.Error()).To(ContainSubstring(tenantUser))
-		Expect(err.Error()).To(ContainSubstring(webhookv1beta1.TrustedOperatorNamespacesEnv))
+		tenant := as(tenantUser)
+		expectWebhookDenial(
+			func() error { return tenant.Create(ctx, newService(serviceName)) },
+			tenantUser, webhookv1beta1.TrustedOperatorNamespacesEnv)
 	})
 
 	It("denies a tenant user creating a KeystoneEndpoint", func() {
-		err := as(tenantUser).Create(ctx, newEndpoint(endpointName))
-		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("not a trusted creator"))
-		Expect(err.Error()).To(ContainSubstring(tenantUser))
+		tenant := as(tenantUser)
+		expectWebhookDenial(
+			func() error { return tenant.Create(ctx, newEndpoint(endpointName)) },
+			tenantUser)
 	})
 
 	It("denies a tenant user updating a KeystoneService", func() {
@@ -155,30 +213,28 @@ var _ = Describe("KeystoneService/KeystoneEndpoint trusted creator admission", f
 		DeferCleanup(k8sClient.Delete, ctx, service)
 
 		tenant := as(tenantUser)
-		Expect(tenant.Get(ctx, serviceName, service)).To(Succeed())
 		service.Spec.ServiceDescription = "hijacked"
-		err := tenant.Update(ctx, service)
-		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("not a trusted creator"))
+		expectWebhookDenial(
+			func() error { return tenant.Update(ctx, service) },
+			tenantUser)
 	})
 
 	It("denies a service account from an untrusted namespace", func() {
-		err := as("system:serviceaccount:"+untrustedNamespace+":"+operatorServiceAccount).
-			Create(ctx, newService(serviceName))
-		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("not a trusted creator"))
-		Expect(err.Error()).To(ContainSubstring(untrustedNamespace))
+		untrusted := as("system:serviceaccount:" + untrustedNamespace + ":" + operatorServiceAccount)
+		expectWebhookDenial(
+			func() error { return untrusted.Create(ctx, newService(serviceName)) },
+			untrustedNamespace)
 	})
 
 	It("allows a service account from a trusted operator namespace", func() {
 		service := newService(serviceName)
 		operator := as("system:serviceaccount:" + namespace + ":" + operatorServiceAccount)
 
-		Expect(operator.Create(ctx, service)).To(Succeed())
+		expectAllowed(func() error { return operator.Create(ctx, service) })
 		DeferCleanup(k8sClient.Delete, ctx, service)
 
 		endpoint := newEndpoint(endpointName)
-		Expect(operator.Create(ctx, endpoint)).To(Succeed())
+		expectAllowed(func() error { return operator.Create(ctx, endpoint) })
 		DeferCleanup(k8sClient.Delete, ctx, endpoint)
 	})
 

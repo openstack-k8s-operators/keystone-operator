@@ -18,6 +18,8 @@ package functional_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -53,6 +55,23 @@ func setTrustedNamespaces(t *testing.T, value string) {
 		return
 	}
 	t.Setenv(webhookv1beta1.TrustedOperatorNamespacesEnv, value)
+}
+
+// setOperatorNamespace simulates the operator running in the given namespace by
+// pointing the projected ServiceAccount namespace file at a fixture. An empty
+// namespace leaves the file missing, which is what running outside a cluster
+// (envtest, this suite) looks like.
+func setOperatorNamespace(t *testing.T, namespace string) {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "namespace")
+	if namespace != "" {
+		if err := os.WriteFile(path, []byte(namespace+"\n"), 0o600); err != nil {
+			t.Fatalf("cannot write the operator namespace fixture: %v", err)
+		}
+	}
+
+	t.Cleanup(webhookv1beta1.SetOperatorNamespaceFileForTest(path))
 }
 
 // TestTrustedOperatorNamespaces covers the parsing of the
@@ -96,15 +115,51 @@ func TestTrustedOperatorNamespaces(t *testing.T) {
 	}
 }
 
+// TestOperatorNamespace covers the resolution of the namespace the operator
+// itself runs in, which is what makes the operator trust its own ServiceAccount
+// even when it is installed outside the default trusted namespace (a stock
+// `make deploy` installs it into keystone-operator-system).
+func TestOperatorNamespace(t *testing.T) {
+	t.Run("reads and trims the projected ServiceAccount namespace", func(t *testing.T) {
+		setOperatorNamespace(t, "keystone-operator-system")
+
+		if got := webhookv1beta1.OperatorNamespace(); got != "keystone-operator-system" {
+			t.Fatalf("OperatorNamespace() = %q, want %q",
+				got, "keystone-operator-system")
+		}
+	})
+
+	t.Run("is empty when the projected file is missing", func(t *testing.T) {
+		setOperatorNamespace(t, "")
+
+		if got := webhookv1beta1.OperatorNamespace(); got != "" {
+			t.Fatalf("OperatorNamespace() = %q, want an empty string", got)
+		}
+	})
+
+	t.Run("is empty when the projected file is empty", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "namespace")
+		if err := os.WriteFile(path, []byte(" \n"), 0o600); err != nil {
+			t.Fatalf("cannot write the operator namespace fixture: %v", err)
+		}
+		t.Cleanup(webhookv1beta1.SetOperatorNamespaceFileForTest(path))
+
+		if got := webhookv1beta1.OperatorNamespace(); got != "" {
+			t.Fatalf("OperatorNamespace() = %q, want an empty string", got)
+		}
+	})
+}
+
 // TestAuthorizeTrustedCreator is the table driven test of the admission gate
 // that protects the operator-internal Keystone CRs.
 func TestAuthorizeTrustedCreator(t *testing.T) {
 	tests := []struct {
-		name             string
-		trustedNamespace string
-		username         string
-		groups           []string
-		wantErr          bool
+		name              string
+		trustedNamespace  string
+		operatorNamespace string
+		username          string
+		groups            []string
+		wantErr           bool
 	}{
 		{
 			name:     "cluster admin user kube:admin is allowed",
@@ -156,6 +211,38 @@ func TestAuthorizeTrustedCreator(t *testing.T) {
 			username:         "system:serviceaccount:my-operators:keystone-operator",
 		},
 		{
+			// A stock `make deploy` installs the controller into the kustomize
+			// default namespace, which is not in the env knob and must still be
+			// able to author its own KeystoneService/KeystoneEndpoint children.
+			name:              "service account in the operator's own namespace is allowed",
+			operatorNamespace: "keystone-operator-system",
+			username:          "system:serviceaccount:keystone-operator-system:keystone-operator",
+		},
+		{
+			name:              "service account in the operator's own namespace is allowed with a different env list",
+			trustedNamespace:  "other-operators",
+			operatorNamespace: "keystone-operator-system",
+			username:          "system:serviceaccount:keystone-operator-system:keystone-operator",
+		},
+		{
+			name:              "service account in the operator's own namespace is allowed with an empty env",
+			operatorNamespace: "keystone-operator-system",
+			username:          "system:serviceaccount:keystone-operator-system:keystone-operator",
+			groups:            []string{"system:serviceaccounts"},
+		},
+		{
+			name:              "service account in a namespace that only shares a prefix with the operator's own one is denied",
+			operatorNamespace: "keystone-operator-system",
+			username:          "system:serviceaccount:keystone-operator-system-evil:builder",
+			wantErr:           true,
+		},
+		{
+			name:              "service account in the operator's own namespace is denied when the own namespace is unknown",
+			operatorNamespace: "",
+			username:          "system:serviceaccount:keystone-operator-system:keystone-operator",
+			wantErr:           true,
+		},
+		{
 			name:     "tenant user is denied",
 			username: "tenant-user",
 			groups:   []string{"system:authenticated"},
@@ -186,6 +273,7 @@ func TestAuthorizeTrustedCreator(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			setTrustedNamespaces(t, tt.trustedNamespace)
+			setOperatorNamespace(t, tt.operatorNamespace)
 
 			err := webhookv1beta1.AuthorizeTrustedCreator(
 				requestContext(tt.username, tt.groups), "KeystoneService")
@@ -226,6 +314,8 @@ func TestAuthorizeTrustedCreatorRejectionMessage(t *testing.T) {
 		"system:cluster-admins",
 		"cluster-admins",
 		"system:masters",
+		// The own namespace is always trusted and the knob only ADDS to it.
+		"operator's own namespace",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("rejection message %q does not mention %q", err.Error(), want)
