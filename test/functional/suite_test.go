@@ -138,6 +138,16 @@ var _ = BeforeSuite(func() {
 	Expect(err).NotTo(HaveOccurred())
 	Expect(cfg).NotTo(BeNil())
 
+	// KeystoneService and KeystoneEndpoint are operator-internal CRs and their
+	// validating webhooks only accept trusted creators. Author the suite's
+	// requests as "system:admin", one of the accepted cluster admin usernames, so
+	// the username side of the trust set is exercised end to end rather than
+	// relying on envtest's implicit "admin"/system:masters identity.
+	trustedAdmin, err := testEnv.AddUser(
+		envtest.User{Name: "system:admin", Groups: []string{"system:masters"}}, cfg)
+	Expect(err).NotTo(HaveOccurred())
+	cfg = trustedAdmin.Config()
+
 	err = keystonev1.AddToScheme(scheme.Scheme)
 	Expect(err).NotTo(HaveOccurred())
 	err = mariadbv1.AddToScheme(scheme.Scheme)
@@ -187,6 +197,15 @@ var _ = BeforeSuite(func() {
 	keystonev1.SetupDefaults()
 
 	err = webhookv1beta1.SetupKeystoneAPIWebhookWithManager(k8sManager)
+	Expect(err).NotTo(HaveOccurred())
+
+	err = webhookv1beta1.SetupKeystoneServiceWebhookWithManager(k8sManager)
+	Expect(err).NotTo(HaveOccurred())
+
+	err = webhookv1beta1.SetupKeystoneEndpointWebhookWithManager(k8sManager)
+	Expect(err).NotTo(HaveOccurred())
+
+	err = webhookv1beta1.SetupKeystoneApplicationCredentialWebhookWithManager(k8sManager)
 	Expect(err).NotTo(HaveOccurred())
 
 	err = (&controller.KeystoneAPIReconciler{

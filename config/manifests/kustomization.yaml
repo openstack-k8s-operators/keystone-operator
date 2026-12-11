@@ -6,23 +6,51 @@ resources:
 - ../samples
 - ../scorecard
 
-# [WEBHOOK] To enable webhooks, uncomment all the sections with [WEBHOOK] prefix.
-# Do NOT uncomment sections with prefix [CERTMANAGER], as OLM does not support cert-manager.
-# These patches remove the unnecessary "cert" volume and its manager container volumeMount.
-#patches:
-#- target:
-#    group: apps
-#    version: v1
-#    kind: Deployment
-#    name: controller-manager
-#    namespace: system
-#  patch: |-
-#    # Remove the manager container's "cert" volumeMount, since OLM will create and mount a set of certs.
-#    # Update the indices in this path if adding or removing containers/volumeMounts in the manager's Deployment.
-#    - op: remove
-
-#      path: /spec/template/spec/containers/0/volumeMounts/0
-#    # Remove the "cert" volume, since OLM will create and mount a set of certs.
-#    # Update the indices in this path if adding or removing volumes in the manager's Deployment.
-#    - op: remove
-#      path: /spec/template/spec/volumes/0
+# [WEBHOOK] OLM does not support cert-manager: for a bundle it wires the webhooks
+# from spec.webhookdefinitions in the ClusterServiceVersion (operator-registry
+# drops the bare ValidatingWebhookConfiguration objects from a bundle), creates
+# the serving cert itself, and mounts it into the Deployment at
+# /tmp/k8s-webhook-server/serving-certs (the controller-runtime default).
+#
+# `make bundle` fills spec.webhookdefinitions in from ../webhook/manifests.yaml,
+# so the generated bundle carries one entry per webhook without this file having
+# to list them by hand.
+#
+# The patches below drop the cert-manager shaped bits that ../default adds to the
+# manager Deployment, so the bundle does not reference the "webhook-server-cert"
+# secret (which nothing creates on a standalone OLM install) and lets OLM's own
+# mount be used: the "webhook-certs" volume and its volumeMount, and the now
+# redundant --webhook-cert-path argument.
+#
+# The indices match the Deployment rendered by ../default (containers/0/args/3 is
+# the --webhook-cert-path argument added by manager_webhook_patch.yaml, and
+# webhook-certs is the first and only volume/volumeMount). The `test` operations
+# make the build fail loudly instead of silently removing the wrong entry if the
+# rendering changes.
+patches:
+- target:
+    group: apps
+    version: v1
+    kind: Deployment
+    name: controller-manager
+    namespace: system
+  patch: |-
+    # Remove the "webhook-certs" volumeMount, OLM mounts its own certificates.
+    - op: test
+      path: /spec/template/spec/containers/0/volumeMounts/0/name
+      value: webhook-certs
+    - op: remove
+      path: /spec/template/spec/containers/0/volumeMounts/0
+    # Remove the "webhook-certs" volume, it points at a secret OLM never creates.
+    - op: test
+      path: /spec/template/spec/volumes/0/name
+      value: webhook-certs
+    - op: remove
+      path: /spec/template/spec/volumes/0
+    # Remove --webhook-cert-path, the manager already defaults to the same
+    # directory OLM mounts the serving cert into.
+    - op: test
+      path: /spec/template/spec/containers/0/args/3
+      value: --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+    - op: remove
+      path: /spec/template/spec/containers/0/args/3

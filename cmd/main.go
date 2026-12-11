@@ -294,6 +294,23 @@ func main() {
 			setupLog.Error(err, "unable to create webhook", "webhook", "KeystoneAPI")
 			os.Exit(1)
 		}
+		// KeystoneService, KeystoneEndpoint and KeystoneApplicationCredential are
+		// operator-internal CRs authored by the other openstack-k8s-operators
+		// controllers (and, for application credentials, by cluster
+		// administrators), so their webhooks only accept trusted creators (see
+		// TRUSTED_OPERATOR_NAMESPACES).
+		if err := webhookv1beta1.SetupKeystoneServiceWebhookWithManager(mgr); err != nil {
+			setupLog.Error(err, "unable to create webhook", "webhook", "KeystoneService")
+			os.Exit(1)
+		}
+		if err := webhookv1beta1.SetupKeystoneEndpointWebhookWithManager(mgr); err != nil {
+			setupLog.Error(err, "unable to create webhook", "webhook", "KeystoneEndpoint")
+			os.Exit(1)
+		}
+		if err := webhookv1beta1.SetupKeystoneApplicationCredentialWebhookWithManager(mgr); err != nil {
+			setupLog.Error(err, "unable to create webhook", "webhook", "KeystoneApplicationCredential")
+			os.Exit(1)
+		}
 		checker = mgr.GetWebhookServer().StartedChecker()
 	}
 	// +kubebuilder:scaffold:builder
