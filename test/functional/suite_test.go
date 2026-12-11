@@ -205,6 +205,9 @@ var _ = BeforeSuite(func() {
 	err = webhookv1beta1.SetupKeystoneEndpointWebhookWithManager(k8sManager)
 	Expect(err).NotTo(HaveOccurred())
 
+	err = webhookv1beta1.SetupKeystoneApplicationCredentialWebhookWithManager(k8sManager)
+	Expect(err).NotTo(HaveOccurred())
+
 	err = (&controller.KeystoneAPIReconciler{
 		Client:    k8sManager.GetClient(),
 		Scheme:    k8sManager.GetScheme(),

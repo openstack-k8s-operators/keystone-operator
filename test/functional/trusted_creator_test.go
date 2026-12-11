@@ -341,7 +341,7 @@ type crValidator interface {
 	ValidateDelete(ctx context.Context, obj runtime.Object) (admission.Warnings, error)
 }
 
-// TestCustomValidatorTrustGate drives both webhooks with synthetic admission
+// TestCustomValidatorTrustGate drives every webhook with synthetic admission
 // requests, the way the API server would call them.
 func TestCustomValidatorTrustGate(t *testing.T) {
 	serviceObj := &keystonev1.KeystoneService{}
@@ -351,6 +351,10 @@ func TestCustomValidatorTrustGate(t *testing.T) {
 	endpointObj := &keystonev1.KeystoneEndpoint{}
 	endpointObj.Name = "my-endpoint"
 	endpointObj.Namespace = "tenant-namespace"
+
+	applicationCredentialObj := &keystonev1.KeystoneApplicationCredential{}
+	applicationCredentialObj.Name = "my-application-credential"
+	applicationCredentialObj.Namespace = "tenant-namespace"
 
 	tests := []struct {
 		name      string
@@ -366,6 +370,11 @@ func TestCustomValidatorTrustGate(t *testing.T) {
 			name:      "KeystoneEndpoint",
 			validator: &webhookv1beta1.KeystoneEndpointCustomValidator{},
 			obj:       endpointObj,
+		},
+		{
+			name:      "KeystoneApplicationCredential",
+			validator: &webhookv1beta1.KeystoneApplicationCredentialCustomValidator{},
+			obj:       applicationCredentialObj,
 		},
 	}
 
