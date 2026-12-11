@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package v1beta1 contains webhook implementations for KeystoneAPI v1beta1 resources.
+// Package v1beta1 contains webhook implementations for the Keystone v1beta1 resources.
 package v1beta1
 
 import (

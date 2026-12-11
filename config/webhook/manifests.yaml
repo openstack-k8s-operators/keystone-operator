@@ -50,3 +50,43 @@ webhooks:
     resources:
     - keystoneapis
   sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: webhook-service
+      namespace: system
+      path: /validate-keystone-openstack-org-v1beta1-keystoneendpoint
+  failurePolicy: Fail
+  name: vkeystoneendpoint-v1beta1.kb.io
+  rules:
+  - apiGroups:
+    - keystone.openstack.org
+    apiVersions:
+    - v1beta1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - keystoneendpoints
+  sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: webhook-service
+      namespace: system
+      path: /validate-keystone-openstack-org-v1beta1-keystoneservice
+  failurePolicy: Fail
+  name: vkeystoneservice-v1beta1.kb.io
+  rules:
+  - apiGroups:
+    - keystone.openstack.org
+    apiVersions:
+    - v1beta1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - keystoneservices
+  sideEffects: None
