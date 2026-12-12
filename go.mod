@@ -7,17 +7,17 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/gophercloud/gophercloud/v2 v2.16.0
 	github.com/k8snetworkplumbingwg/network-attachment-definition-client v1.7.7
-	github.com/onsi/ginkgo/v2 v2.34.0
+	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
-	github.com/openstack-k8s-operators/infra-operator/apis v0.6.1-0.20261203151454-17902496ab99
+	github.com/openstack-k8s-operators/infra-operator/apis v0.6.1-0.20261211134856-d33697753c5c
 	github.com/openstack-k8s-operators/keystone-operator/api v0.6.1-0.20260717082957-bb1267fa59f8
-	github.com/openstack-k8s-operators/lib-common/modules/common v0.6.1-0.20261203114703-7b12a9a8e5bf
-	github.com/openstack-k8s-operators/lib-common/modules/edpm v0.0.0-20261203114703-7b12a9a8e5bf
-	github.com/openstack-k8s-operators/lib-common/modules/openstack v0.6.1-0.20261203114703-7b12a9a8e5bf
-	github.com/openstack-k8s-operators/lib-common/modules/storage v0.6.1-0.20261203114703-7b12a9a8e5bf
-	github.com/openstack-k8s-operators/lib-common/modules/test v0.6.1-0.20261203114703-7b12a9a8e5bf
-	github.com/openstack-k8s-operators/lib-common/modules/users v0.0.0-20261203114703-7b12a9a8e5bf
-	github.com/openstack-k8s-operators/mariadb-operator/api v0.6.1-0.20261130184630-dddb2479f49c
+	github.com/openstack-k8s-operators/lib-common/modules/common v0.6.1-0.20261210075741-fca0758a014d
+	github.com/openstack-k8s-operators/lib-common/modules/edpm v0.0.0-20261210075741-fca0758a014d
+	github.com/openstack-k8s-operators/lib-common/modules/openstack v0.6.1-0.20261210075741-fca0758a014d
+	github.com/openstack-k8s-operators/lib-common/modules/storage v0.6.1-0.20261210075741-fca0758a014d
+	github.com/openstack-k8s-operators/lib-common/modules/test v0.6.1-0.20261210075741-fca0758a014d
+	github.com/openstack-k8s-operators/lib-common/modules/users v0.0.0-20261210075741-fca0758a014d
+	github.com/openstack-k8s-operators/mariadb-operator/api v0.6.1-0.20261210132704-81961e6d813e
 	go.uber.org/zap v1.28.0
 	gopkg.in/yaml.v3 v3.0.1
 	k8s.io/api v0.33.13
