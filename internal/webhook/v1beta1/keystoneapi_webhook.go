@@ -19,21 +19,11 @@ package v1beta1
 
 import (
 	"context"
-	"errors"
-	"fmt"
-
-	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
-	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	keystonev1beta1 "github.com/openstack-k8s-operators/keystone-operator/api/v1beta1"
-)
-
-// Static errors for type assertions
-var (
-	errUnexpectedObjectType = errors.New("unexpected object type")
 )
 
 // nolint:unused
@@ -42,7 +32,7 @@ var keystoneapilog = logf.Log.WithName("keystoneapi-resource")
 
 // SetupKeystoneAPIWebhookWithManager registers the webhook for KeystoneAPI in the manager.
 func SetupKeystoneAPIWebhookWithManager(mgr ctrl.Manager) error {
-	return ctrl.NewWebhookManagedBy(mgr).For(&keystonev1beta1.KeystoneAPI{}).
+	return ctrl.NewWebhookManagedBy(mgr, &keystonev1beta1.KeystoneAPI{}).
 		WithValidator(&KeystoneAPICustomValidator{}).
 		WithDefaulter(&KeystoneAPICustomDefaulter{}).
 		Complete()
@@ -61,15 +51,10 @@ type KeystoneAPICustomDefaulter struct {
 	// TODO(user): Add more fields as needed for defaulting
 }
 
-var _ webhook.CustomDefaulter = &KeystoneAPICustomDefaulter{}
+var _ admission.Defaulter[*keystonev1beta1.KeystoneAPI] = &KeystoneAPICustomDefaulter{}
 
-// Default implements webhook.CustomDefaulter so a webhook will be registered for the Kind KeystoneAPI.
-func (d *KeystoneAPICustomDefaulter) Default(_ context.Context, obj runtime.Object) error {
-	keystoneapi, ok := obj.(*keystonev1beta1.KeystoneAPI)
-
-	if !ok {
-		return fmt.Errorf("%w: expected an KeystoneAPI object but got %T", errUnexpectedObjectType, obj)
-	}
+// Default implements admission.Defaulter for KeystoneAPI.
+func (d *KeystoneAPICustomDefaulter) Default(_ context.Context, keystoneapi *keystonev1beta1.KeystoneAPI) error {
 	keystoneapilog.Info("Defaulting for KeystoneAPI", "name", keystoneapi.GetName())
 
 	// Call the defaulting logic from api/v1beta1
@@ -92,38 +77,26 @@ type KeystoneAPICustomValidator struct {
 	// TODO(user): Add more fields as needed for validation
 }
 
-var _ webhook.CustomValidator = &KeystoneAPICustomValidator{}
+var _ admission.Validator[*keystonev1beta1.KeystoneAPI] = &KeystoneAPICustomValidator{}
 
-// ValidateCreate implements webhook.CustomValidator so a webhook will be registered for the type KeystoneAPI.
-func (v *KeystoneAPICustomValidator) ValidateCreate(_ context.Context, obj runtime.Object) (admission.Warnings, error) {
-	keystoneapi, ok := obj.(*keystonev1beta1.KeystoneAPI)
-	if !ok {
-		return nil, fmt.Errorf("%w: expected a KeystoneAPI object but got %T", errUnexpectedObjectType, obj)
-	}
+// ValidateCreate implements admission.Validator for KeystoneAPI.
+func (v *KeystoneAPICustomValidator) ValidateCreate(_ context.Context, keystoneapi *keystonev1beta1.KeystoneAPI) (admission.Warnings, error) {
 	keystoneapilog.Info("Validation for KeystoneAPI upon creation", "name", keystoneapi.GetName())
 
 	// Call the validation logic from api/v1beta1
 	return keystoneapi.ValidateCreate()
 }
 
-// ValidateUpdate implements webhook.CustomValidator so a webhook will be registered for the type KeystoneAPI.
-func (v *KeystoneAPICustomValidator) ValidateUpdate(_ context.Context, oldObj, newObj runtime.Object) (admission.Warnings, error) {
-	keystoneapi, ok := newObj.(*keystonev1beta1.KeystoneAPI)
-	if !ok {
-		return nil, fmt.Errorf("%w: expected a KeystoneAPI object for the newObj but got %T", errUnexpectedObjectType, newObj)
-	}
+// ValidateUpdate implements admission.Validator for KeystoneAPI.
+func (v *KeystoneAPICustomValidator) ValidateUpdate(_ context.Context, oldObj, keystoneapi *keystonev1beta1.KeystoneAPI) (admission.Warnings, error) {
 	keystoneapilog.Info("Validation for KeystoneAPI upon update", "name", keystoneapi.GetName())
 
 	// Call the validation logic from api/v1beta1
 	return keystoneapi.ValidateUpdate(oldObj)
 }
 
-// ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type KeystoneAPI.
-func (v *KeystoneAPICustomValidator) ValidateDelete(_ context.Context, obj runtime.Object) (admission.Warnings, error) {
-	keystoneapi, ok := obj.(*keystonev1beta1.KeystoneAPI)
-	if !ok {
-		return nil, fmt.Errorf("%w: expected a KeystoneAPI object but got %T", errUnexpectedObjectType, obj)
-	}
+// ValidateDelete implements admission.Validator for KeystoneAPI.
+func (v *KeystoneAPICustomValidator) ValidateDelete(_ context.Context, keystoneapi *keystonev1beta1.KeystoneAPI) (admission.Warnings, error) {
 	keystoneapilog.Info("Validation for KeystoneAPI upon deletion", "name", keystoneapi.GetName())
 
 	// Call the validation logic from api/v1beta1

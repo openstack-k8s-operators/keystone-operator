@@ -119,7 +119,7 @@ func TestCleanupUnusedRotatedSecrets_BlockedByStaleNodeSet(t *testing.T) {
 		},
 	}
 
-	kclient := k8sfake.NewSimpleClientset(acSecret)
+	kclient := k8sfake.NewClientset(acSecret)
 	helperObj, err := helper.NewHelper(instance, c, kclient, s, logr.Discard())
 	if err != nil {
 		t.Fatalf("failed to create helper: %v", err)
@@ -170,7 +170,7 @@ func TestCleanupUnusedRotatedSecrets_ProceedsWithoutNodeSets(t *testing.T) {
 		},
 	}
 
-	kclient := k8sfake.NewSimpleClientset(acSecret)
+	kclient := k8sfake.NewClientset(acSecret)
 	helperObj, err := helper.NewHelper(instance, c, kclient, s, logr.Discard())
 	if err != nil {
 		t.Fatalf("failed to create helper: %v", err)
@@ -244,7 +244,7 @@ func TestReconcileDelete_EDPMServiceBlockedByStaleNodeSet(t *testing.T) {
 		WithStatusSubresource(&keystonev1.KeystoneApplicationCredential{}).
 		Build()
 
-	kclient := k8sfake.NewSimpleClientset()
+	kclient := k8sfake.NewClientset()
 	helperObj, err := helper.NewHelper(instance, c, kclient, s, logr.Discard())
 	if err != nil {
 		t.Fatalf("failed to create helper: %v", err)
@@ -321,7 +321,7 @@ func TestReconcileDelete_ProceedsWhenHashesInSync(t *testing.T) {
 		WithStatusSubresource(&keystonev1.KeystoneApplicationCredential{}).
 		Build()
 
-	kclient := k8sfake.NewSimpleClientset()
+	kclient := k8sfake.NewClientset()
 	helperObj, err := helper.NewHelper(instance, c, kclient, s, logr.Discard())
 	if err != nil {
 		t.Fatalf("failed to create helper: %v", err)
@@ -395,7 +395,7 @@ func TestReconcileDelete_NonEDPMServiceProceedsDespiteStaleHashes(t *testing.T) 
 		WithStatusSubresource(&keystonev1.KeystoneApplicationCredential{}).
 		Build()
 
-	kclient := k8sfake.NewSimpleClientset()
+	kclient := k8sfake.NewClientset()
 	helperObj, err := helper.NewHelper(instance, c, kclient, s, logr.Discard())
 	if err != nil {
 		t.Fatalf("failed to create helper: %v", err)
@@ -465,7 +465,7 @@ func TestReconcileDelete_MissingAnnotationBlockedByStaleNodeSet(t *testing.T) {
 		WithStatusSubresource(&keystonev1.KeystoneApplicationCredential{}).
 		Build()
 
-	kclient := k8sfake.NewSimpleClientset()
+	kclient := k8sfake.NewClientset()
 	helperObj, err := helper.NewHelper(instance, c, kclient, s, logr.Discard())
 	if err != nil {
 		t.Fatalf("failed to create helper: %v", err)
