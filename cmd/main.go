@@ -282,7 +282,7 @@ func main() {
 		Scheme:        mgr.GetScheme(),
 		Kclient:       kclient,
 		Log:           ctrl.Log.WithName("controllers").WithName("ApplicationCredential"),
-		EventRecorder: mgr.GetEventRecorderFor("keystoneapplicationcredential-controller"),
+		EventRecorder: mgr.GetEventRecorderFor("keystoneapplicationcredential-controller"), //nolint:staticcheck // The reconciler still uses the legacy record.EventRecorder interface.
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "KeystoneApplicationCredential")
 		os.Exit(1)
