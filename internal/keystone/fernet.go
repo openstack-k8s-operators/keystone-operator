@@ -18,16 +18,58 @@ package keystone
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"strings"
 )
 
-// GenerateFernetKey - returns a base64-encoded, 32-byte key using cryptographically secure random generation
+var (
+	// ErrEmptyFernetKey indicates the Fernet key string is empty after trimming.
+	ErrEmptyFernetKey = errors.New("empty fernet key")
+	// ErrInvalidFernetKeyLength indicates the decoded Fernet key is not 32 bytes.
+	ErrInvalidFernetKeyLength = errors.New("fernet key must decode to 32 bytes")
+	// ErrFernetKeyDecode indicates the Fernet key string is not valid base64.
+	ErrFernetKeyDecode = errors.New("failed to decode fernet key")
+	// ErrFernetKeyGenerate indicates cryptographically secure random generation failed.
+	ErrFernetKeyGenerate = errors.New("failed to read random bytes for fernet key generation")
+)
+
+// GenerateFernetKey returns a url-safe base64-encoded 32-byte Fernet key.
+// cryptography.fernet requires the url-safe alphabet (- and _), not the
+// standard base64 alphabet (+ and /).
 func GenerateFernetKey() (string, error) {
 	data := make([]byte, 32)
 	_, err := rand.Read(data)
 	if err != nil {
-		return "", fmt.Errorf("failed to read random bytes for Fernet key generation: %w", err)
+		return "", fmt.Errorf("%w: %w", ErrFernetKeyGenerate, err)
 	}
 
-	return base64.StdEncoding.EncodeToString(data), nil
+	return base64.URLEncoding.EncodeToString(data), nil
+}
+
+// NormalizeFernetKey re-encodes a Fernet key with the url-safe alphabet.
+// Key material is preserved: standard-alphabet keys (+/) become url-safe (-_),
+// and already-url-safe keys are unchanged. Returns the normalized key and
+// whether the encoding changed.
+func NormalizeFernetKey(key string) (string, bool, error) {
+	original := key
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return "", false, ErrEmptyFernetKey
+	}
+
+	data, err := base64.StdEncoding.DecodeString(key)
+	if err != nil {
+		data, err = base64.URLEncoding.DecodeString(key)
+		if err != nil {
+			return "", false, fmt.Errorf("%w: %w", ErrFernetKeyDecode, err)
+		}
+	}
+
+	if len(data) != 32 {
+		return "", false, fmt.Errorf("%w: got %d", ErrInvalidFernetKeyLength, len(data))
+	}
+
+	normalized := base64.URLEncoding.EncodeToString(data)
+	return normalized, normalized != original, nil
 }
