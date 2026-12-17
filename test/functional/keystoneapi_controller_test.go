@@ -17,6 +17,7 @@ limitations under the License.
 package functional_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -31,6 +32,7 @@ import (
 	"github.com/openstack-k8s-operators/lib-common/modules/common"
 	"github.com/openstack-k8s-operators/lib-common/modules/common/clusterdns"
 	"github.com/openstack-k8s-operators/lib-common/modules/common/service"
+
 	//revive:disable-next-line:dot-imports
 	. "github.com/openstack-k8s-operators/lib-common/modules/common/test/helpers"
 
@@ -1499,15 +1501,25 @@ var _ = Describe("Keystone controller", func() {
 			th.SimulateDeploymentReplicaReady(deploymentName)
 		})
 
-		It("creates 3 keys", func() {
+		It("creates 3 url-safe Fernet keys", func() {
 			secret := th.GetSecret(types.NamespacedName{Namespace: keystoneAPIName.Namespace, Name: "keystone"})
 			Expect(secret).ToNot(BeNil())
 
 			Eventually(func(g Gomega) {
 				numberFernetKeys := 0
-				for k := range secret.Data {
+				for k, v := range secret.Data {
 					if strings.HasPrefix(k, "FernetKeys") {
 						numberFernetKeys++
+						g.Expect(string(v)).NotTo(ContainSubstring("+"))
+						g.Expect(string(v)).NotTo(ContainSubstring("/"))
+						_, err := base64.URLEncoding.DecodeString(string(v))
+						g.Expect(err).ToNot(HaveOccurred())
+					}
+					if strings.HasPrefix(k, "CredentialKeys") {
+						g.Expect(string(v)).NotTo(ContainSubstring("+"))
+						g.Expect(string(v)).NotTo(ContainSubstring("/"))
+						_, err := base64.URLEncoding.DecodeString(string(v))
+						g.Expect(err).ToNot(HaveOccurred())
 					}
 				}
 
@@ -1776,6 +1788,68 @@ var _ = Describe("Keystone controller", func() {
 				}
 			}, timeout, interval).Should(Succeed())
 
+		})
+	})
+
+	When("When legacy standard-base64 Fernet keys exist", func() {
+		BeforeEach(func() {
+			DeferCleanup(
+				k8sClient.Delete, ctx, CreateKeystoneMessageBusSecret(namespace, "rabbitmq-secret"))
+			DeferCleanup(th.DeleteInstance, CreateKeystoneAPI(keystoneAPIName, GetDefaultKeystoneAPISpec()))
+			DeferCleanup(
+				k8sClient.Delete, ctx, CreateKeystoneAPISecret(namespace, SecretName))
+			DeferCleanup(infra.DeleteMemcached, infra.CreateMemcached(namespace, "memcached", memcachedSpec))
+			DeferCleanup(
+				mariadb.DeleteDBService,
+				mariadb.CreateDBService(
+					namespace,
+					GetKeystoneAPI(keystoneAPIName).Spec.DatabaseInstance,
+					corev1.ServiceSpec{
+						Ports: []corev1.ServicePort{{Port: 3306}},
+					},
+				),
+			)
+			mariadb.SimulateMariaDBAccountCompleted(keystoneAccountName)
+			mariadb.SimulateMariaDBDatabaseCompleted(keystoneDatabaseName)
+			infra.SimulateTransportURLReady(types.NamespacedName{
+				Name:      fmt.Sprintf("%s-keystone-transport", keystoneAPIName.Name),
+				Namespace: namespace,
+			})
+			infra.SimulateMemcachedReady(types.NamespacedName{
+				Name:      "memcached",
+				Namespace: namespace,
+			})
+			th.SimulateJobSuccess(dbSyncJobName)
+			th.SimulateJobSuccess(bootstrapJobName)
+			th.SimulateDeploymentReplicaReady(deploymentName)
+		})
+
+		It("re-encodes them to url-safe base64 without changing key material", func() {
+			currentSecret := th.GetSecret(types.NamespacedName{Namespace: keystoneAPIName.Namespace, Name: "keystone"})
+			Expect(currentSecret).ToNot(BeNil())
+
+			raw := []byte{
+				0xfb, 0xef, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05,
+				0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
+				0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
+				0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0xff, 0xfe,
+			}
+			stdKey := base64.StdEncoding.EncodeToString(raw)
+			urlKey := base64.URLEncoding.EncodeToString(raw)
+			Expect(stdKey).To(ContainSubstring("+"))
+
+			currentSecret.Data["FernetKeys0"] = []byte(stdKey)
+			currentSecret.Data["CredentialKeys0"] = []byte(stdKey)
+			err := k8sClient.Update(ctx, ptr.To(currentSecret), &client.UpdateOptions{})
+			Expect(err).ToNot(HaveOccurred())
+
+			Eventually(func(g Gomega) {
+				updatedSecret := th.GetSecret(types.NamespacedName{Namespace: keystoneAPIName.Namespace, Name: "keystone"})
+				g.Expect(string(updatedSecret.Data["FernetKeys0"])).To(Equal(urlKey))
+				g.Expect(string(updatedSecret.Data["CredentialKeys0"])).To(Equal(urlKey))
+				g.Expect(string(updatedSecret.Data["FernetKeys0"])).NotTo(ContainSubstring("+"))
+				g.Expect(string(updatedSecret.Data["FernetKeys0"])).NotTo(ContainSubstring("/"))
+			}, timeout, interval).Should(Succeed())
 		})
 	})
 

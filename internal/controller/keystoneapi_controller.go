@@ -23,6 +23,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	networkv1 "github.com/k8snetworkplumbingwg/network-attachment-definition-client/pkg/apis/k8s.cni.cncf.io/v1"
@@ -1971,6 +1972,23 @@ func (r *KeystoneAPIReconciler) ensureFernetKeys(
 				if !exists {
 					break
 				}
+			}
+		}
+
+		// Re-encode legacy standard-base64 Fernet keys to the url-safe
+		// alphabet without changing key material. cryptography 51.x rejects
+		// keys that contain + or /
+		for key, value := range secret.Data {
+			if !strings.HasPrefix(key, "FernetKeys") && !strings.HasPrefix(key, "CredentialKeys") {
+				continue
+			}
+			normalized, changed, normErr := keystone.NormalizeFernetKey(string(value))
+			if normErr != nil {
+				return fmt.Errorf("%s: %w", key, normErr)
+			}
+			if changed {
+				secret.Data[key] = []byte(normalized)
+				changedKeys = true
 			}
 		}
 
