@@ -7,11 +7,11 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/gophercloud/gophercloud/v2 v2.15.0
 	github.com/onsi/gomega v1.43.1
-	github.com/openstack-k8s-operators/infra-operator/apis v0.6.1-0.20261020055343-66a79fe1e289
-	github.com/openstack-k8s-operators/lib-common/modules/common v0.6.1-0.20261001134834-c55d623872db
-	github.com/openstack-k8s-operators/lib-common/modules/openstack v0.6.1-0.20261001134834-c55d623872db
-	github.com/openstack-k8s-operators/lib-common/modules/storage v0.6.1-0.20261001134834-c55d623872db
-	github.com/openstack-k8s-operators/lib-common/modules/test v0.6.1-0.20261001134834-c55d623872db
+	github.com/openstack-k8s-operators/infra-operator/apis v0.6.1-0.20261216100927-ea46e1c2fb20
+	github.com/openstack-k8s-operators/lib-common/modules/common v0.6.1-0.20261218142238-db3f5e6ba6c5
+	github.com/openstack-k8s-operators/lib-common/modules/openstack v0.6.1-0.20261218142238-db3f5e6ba6c5
+	github.com/openstack-k8s-operators/lib-common/modules/storage v0.6.1-0.20261218142238-db3f5e6ba6c5
+	github.com/openstack-k8s-operators/lib-common/modules/test v0.6.1-0.20261218142238-db3f5e6ba6c5
 	golang.org/x/exp v0.0.0-20241217172543-b2144cdd0a67
 	k8s.io/api v0.33.13
 	k8s.io/apimachinery v0.33.13
